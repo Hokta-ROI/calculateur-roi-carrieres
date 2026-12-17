@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculateur ROI DJI Dock – Carrières | HOKTA</title>
+<style>
+  :root { --navy:#0f2a44; --accent:#1f6feb; --bg:#f5f7fa; --line:#dde3ea; --pos:#1a7f37; --neg:#c62828; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background:var(--bg); color:#1b2733; font-size:15px; }
+  header { background:var(--navy); color:#fff; padding:22px 24px; }
+  header h1 { margin:0; font-size:22px; font-weight:650; }
+  header p { margin:6px 0 0; opacity:.8; font-size:14px; }
+  main { max-width:1180px; margin:0 auto; padding:20px 16px 48px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:20px; }
+  h2 { margin:0 0 14px; font-size:15px; letter-spacing:.06em; color:var(--navy); text-transform:uppercase; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:20px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  table.kv { width:100%; border-collapse:collapse; }
+  table.kv td { padding:7px 4px; border-bottom:1px solid #eef1f5; vertical-align:middle; }
+  table.kv td:last-child { text-align:right; white-space:nowrap; font-variant-numeric: tabular-nums; }
+  table.kv tr.sub td:first-child { padding-left:22px; color:#4b5a69; }
+  table.kv tr.key td { font-weight:650; }
+  .pos { color:var(--pos); } .neg { color:var(--neg); }
+  input[type=number], select { font:inherit; padding:5px 7px; border:1px solid #c9d2dc; border-radius:6px; background:#fbfdff; text-align:right; width:120px; }
+  select { text-align:left; width:auto; }
+  input:focus, select:focus { outline:2px solid var(--accent); outline-offset:0; }
+  .unit { color:#6b7886; font-size:13px; margin-left:4px; }
+  .wrap { overflow-x:auto; }
+  table.postes { width:100%; border-collapse:collapse; min-width:1000px; }
+  table.postes th { background:var(--navy); color:#fff; font-weight:600; font-size:13px; text-align:left; padding:8px 6px; }
+  table.postes td { padding:6px; border-bottom:1px solid #eef1f5; font-size:14px; vertical-align:middle; }
+  table.postes td.num { text-align:right; white-space:nowrap; font-variant-numeric: tabular-nums; }
+  table.postes td.help { color:#5b6876; font-size:12.5px; max-width:260px; }
+  table.postes input[type=number] { width:96px; }
+  table.postes tr.total td { font-weight:700; border-top:2px solid var(--navy); }
+  .nat-Trésorerie { background:#dff3e4; } .nat-Productivité { background:#dde9fb; } .nat-Risque { background:#fde7d3; }
+  footer { text-align:center; color:#6b7886; font-size:12.5px; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Calculateur de ROI DJI Dock – Carrières (HOKTA)</h1>
+  <p>Saisissez le prix de l'abonnement et de la mise en place communiqués par HOKTA, puis ajustez les postes de dépenses : les résultats se recalculent instantanément.</p>
+</header>
+<main>
+  <div class="grid">
+    <section>
+      <h2>Résultats</h2>
+      <table class="kv" id="resultats"></table>
+    </section>
+    <div>
+      <section>
+        <h2>Paramètres</h2>
+        <table class="kv" id="parametres"></table>
+      </section>
+      <section>
+        <h2>Sinistre évité (scénario à discuter avec le prospect)</h2>
+        <table class="kv" id="sinistre"></table>
+      </section>
+    </div>
+  </div>
+
+  <section>
+    <h2>Postes de dépenses actuels</h2>
+    <div class="wrap"><table class="postes" id="postes"></table></div>
+  </section>
+  <footer>HOKTA – calcul indicatif, à valider avec le prospect.</footer>
+</main>
+
+<script>
+(function () {
+  // ---------- Valeurs par défaut (identiques à la feuille d'origine) ----------
+  var P = {
+    releves: 52,          // B24
+    prixReleve: 500,      // B25
+    modele: "Dock 4",     // B26
+    miseEnPlace: 0,        // B27
+    calage: 1000,         // B28
+    dsac: 500,            // B29
+    options: 0,           // B32
+    heuresSuivi: 4,       // B33
+    coutHoraire: 40,      // B34
+    provision: 1200,      // B35
+    tonnage: 300000,      // B56
+    joursProd: 250,       // B57
+    margeTonne: 4,        // B58
+    joursArret: 15,       // B59
+    pertes: 0             // B60
+  };
+  var ABO = { "Dock 4": 0, "Dock 3": 0 }; // B31 : à saisir
+
+  var POSTES = [
+    ["Cubatures externes (géomètre ou prestataire drone)", 2, 1500, 1, "Trésorerie", "Nombre par an × prix facturé. Marché : 500–1 500 € par site"],
+    ["Relevés topographiques d'avancement externes", 0, 2500, 1, "Trésorerie", "Relevés entre deux plans annuels"],
+    ["Plan d'exploitation annuel (géomètre, art. 15)", 1, 3000, 0.3, "Trésorerie", "Reste au géomètre : 30 % = baisse espérée avec les données Dock (hypothèse)"],
+    ["Tournées de contrôle internes (heures / an)", 156, 50, 0.4, "Productivité", "Heures par semaine × 52 ; coût chargé du chef de carrière"],
+    ["Levées de doute d'astreinte (sorties / an)", 12, 149, 0.7, "Productivité", "149 € = 2,5 h de nuit à 40 € × 1,25 + 40 km"],
+    ["Inspections en accès difficile (nacelle, échafaudage)", 1, 800, 0.5, "Trésorerie", "Nacelle + 2 personnes une demi-journée"],
+    ["Gardiennage / rondes externes (contrat annuel)", 1, 0, 0.5, "Trésorerie", "Montant annuel du contrat ; vérifier les exigences de l'assureur"],
+    ["Autres prestations extérieures évitables", 1, 0, 0.5, "Trésorerie", "Photos aériennes, thermographie, inspections commandées"],
+    ["Incidents : vols, dégradations (coût moyen / an)", 1, 1800, 0, "Risque", "Mettre un % seulement en scénario favorable"],
+    ["Brise-roche et usure du primaire dus aux gros blocs (coût / an)", 1, 0, 0.3, "Trésorerie", "Granulométrie des tirs : part évitable grâce au rapport opposable au mineur (hypothèse 30 %)"],
+    ["Écart pesage des tapis / stock réel (tonnes d'écart / an)", 0, 4, 0.5, "Risque", "Tonnes × marge par tonne (ou prix de vente) ; part détectée plus tôt"],
+    ["Sous-traitants payés au m³ (montant annuel facturé)", 1, 0, 0.03, "Trésorerie", "Écart de métré récupéré (hypothèse 3 %)"],
+    ["Caméras thermiques / télésurveillance évitées (coût / an)", 1, 0, 0.5, "Trésorerie", "Amortissement + abonnement des équipements que le Dock évite ou réduit"],
+    ["Décote d'assurance attendue (€ / an)", 1, 0, 1, "Trésorerie", "À confirmer avec l'assureur"]
+  ].map(function (r) { return { poste:r[0], qte:r[1], pu:r[2], pct:r[3], nature:r[4], aide:r[5] }; });
+
+  // ---------- Formatage ----------
+  var eur = new Intl.NumberFormat("fr-FR", { style:"currency", currency:"EUR", maximumFractionDigits:0 });
+  var pct = new Intl.NumberFormat("fr-FR", { style:"percent", maximumFractionDigits:0 });
+  var num = new Intl.NumberFormat("fr-FR", { maximumFractionDigits:0 });
+  function n(v) { var x = parseFloat(v); return isFinite(x) ? x : 0; }
+  function cls(v) { return v < 0 ? "neg" : (v > 0 ? "pos" : ""); }
+
+  // ---------- Construction des formulaires ----------
+  function inputRow(label, key, unit, step) {
+    return '<tr><td>' + label + '</td><td><input type="number" step="' + (step || "any") + '" data-p="' + key + '" value="' + P[key] + '">' + (unit ? '<span class="unit">' + unit + '</span>' : '') + '</td></tr>';
+  }
+  function outRow(label, id, opt) {
+    opt = opt || {};
+    return '<tr class="' + (opt.sub ? 'sub' : '') + (opt.key ? ' key' : '') + '"><td>' + label + '</td><td id="' + id + '"></td></tr>';
+  }
+
+  document.getElementById("parametres").innerHTML = "" +
+    inputRow("Relevés de stocks souhaités par an", "releves", "", "1") +
+    inputRow("Prix d'un relevé externe en abonnement (€)", "prixReleve", "€") +
+    '<tr><td>Modèle</td><td><select data-p="modele"><option>Dock 3</option><option>Dock 4</option></select></td></tr>' +
+    inputRow("Mise en place de la solution (une fois)", "miseEnPlace", "€") +
+    inputRow("Points de calage par un géomètre (une fois)", "calage", "€") +
+    inputRow("Prolongation autorisation DSAC (tous les 2 ans)", "dsac", "€") +
+    outRow("Coût annuel du Dock", "o_cout", { key:true }) +
+    '<tr><td>Abonnement mensuel à la solution (maintenance et FlightHub 2 inclus)</td><td><input type="number" step="any" id="i_abo" placeholder="à saisir"><span class="unit">€</span></td></tr>' +
+    inputRow("Options mensuelles (vol de nuit 7/7, levée de doute H24…)", "options", "€") +
+    inputRow("Suivi interne des données (heures / mois)", "heuresSuivi", "h") +
+    inputRow("Coût horaire interne (€)", "coutHoraire", "€") +
+    inputRow("Provision traitement / stockage hors quota (€ / an)", "provision", "€");
+
+  document.getElementById("sinistre").innerHTML =
+    inputRow("Tonnage annuel du site (t)", "tonnage", "t") +
+    inputRow("Jours de production par an", "joursProd", "", "1") +
+    inputRow("Marge par tonne (€)", "margeTonne", "€") +
+    inputRow("Jours d'arrêt évités sur 5 ans (vol de câbles : 15 à 63 jours)", "joursArret", "", "1") +
+    inputRow("Pertes non remboursées évitées : câbles, franchise… (€)", "pertes", "€") +
+    outRow("Valeur du sinistre évité", "o_sinistre", { key:true });
+
+  document.getElementById("resultats").innerHTML =
+    outRow("Budget annuel actuel (postes listés)", "r5") +
+    outRow("Budget optimisable par le Dock", "r6", { key:true }) +
+    outRow("dont économies de trésorerie", "r7", { sub:true }) +
+    outRow("dont gains de productivité (temps libéré)", "r8", { sub:true }) +
+    outRow("dont risques évités", "r9", { sub:true }) +
+    outRow("Coût annuel du Dock (abonnement, options, suivi, données)", "r10") +
+    outRow("Gain net annuel (tout compris)", "r11", { key:true }) +
+    outRow("Gain net annuel en trésorerie seule", "r12") +
+    outRow("Résultat cumulé sur 3 ans", "r13") +
+    outRow("Résultat cumulé sur 5 ans", "r14", { key:true }) +
+    outRow("ROI sur 5 ans", "r15", { key:true }) +
+    outRow("Retour sur la mise en place (mois)", "r16") +
+    outRow("Seuil : dépenses optimisables nécessaires par an", "r17") +
+    outRow("Coût d'un relevé de stock avec le Dock (à la fréquence choisie)", "r18") +
+    outRow("Coût d'un prestataire à la même fréquence (par an)", "r19") +
+    outRow("Pertes à éviter par an pour être rentable sur 5 ans", "r20") +
+    outRow("Valeur d'un sinistre évité (scénario en bas de page)", "r21") +
+    outRow("Résultat sur 5 ans avec ce sinistre évité", "r22", { key:true });
+
+  var natures = ["Trésorerie", "Productivité", "Risque"];
+  var h = '<tr><th>Poste</th><th>Quantité / an</th><th>Coût unitaire (€ HT)</th><th>Dépense actuelle / an</th><th>% remplaçable par le Dock</th><th>Économie / an</th><th>Nature</th><th>Comment le renseigner</th></tr>';
+  POSTES.forEach(function (p, i) {
+    h += '<tr><td>' + p.poste + '</td>' +
+      '<td><input type="number" step="any" data-r="' + i + '" data-f="qte" value="' + p.qte + '"></td>' +
+      '<td><input type="number" step="any" data-r="' + i + '" data-f="pu" value="' + p.pu + '"></td>' +
+      '<td class="num" id="d' + i + '"></td>' +
+      '<td><input type="number" step="any" min="0" max="100" data-r="' + i + '" data-f="pct" value="' + Math.round(p.pct * 1000) / 10 + '"><span class="unit">%</span></td>' +
+      '<td class="num" id="f' + i + '"></td>' +
+      '<td><select data-r="' + i + '" data-f="nature">' + natures.map(function (x) { return '<option' + (x === p.nature ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></td>' +
+      '<td class="help">' + p.aide + '</td></tr>';
+  });
+  h += '<tr class="total"><td>Total</td><td></td><td></td><td class="num" id="d_tot"></td><td></td><td class="num" id="f_tot"></td><td></td><td></td></tr>';
+  document.getElementById("postes").innerHTML = h;
+  document.querySelector('select[data-p="modele"]').value = P.modele;
+
+  // ---------- Calcul (mêmes formules que la feuille) ----------
+  function set(id, txt, signed) {
+    var el = document.getElementById(id);
+    el.textContent = txt;
+    el.className = signed !== undefined ? cls(signed) : "";
+  }
+
+  function calc() {
+    var D = 0, F = 0, sum = { "Trésorerie":0, "Productivité":0, "Risque":0 };
+    POSTES.forEach(function (p, i) {
+      var d = p.qte * p.pu, f = d * p.pct;
+      D += d; F += f; sum[p.nature] += f;
+      set("d" + i, eur.format(d));
+      set("f" + i, eur.format(f));
+      document.querySelector('select[data-r="' + i + '"]').className = "nat-" + p.nature;
+    });
+    set("d_tot", eur.format(D)); set("f_tot", eur.format(F));
+
+    var abo = P.modele === "Dock 4" ? ABO["Dock 4"] : ABO["Dock 3"];                 // B31
+    var cout = 12 * (abo + P.options) + P.heuresSuivi * 12 * P.coutHoraire + P.provision; // B30
+    var B6 = F, B10 = cout;
+    var B11 = B6 - B10;
+    var B12 = sum["Trésorerie"] - B10;
+    var B13 = 3 * B11 - P.miseEnPlace - P.calage - P.dsac;
+    var B14 = 5 * B11 - P.miseEnPlace - P.calage - 2 * P.dsac;
+    var invest5 = P.miseEnPlace + P.calage + 2 * P.dsac + 5 * B10;
+    var B15 = invest5 !== 0 ? (5 * B6 - invest5) / invest5 : NaN;
+    var B16 = B11 > 0 ? Math.ceil((P.miseEnPlace + P.calage) / (B11 / 12)) : "Non atteint sur ces bases";
+    var B17 = B10 + (P.miseEnPlace + P.calage + 2 * P.dsac) / 5;
+    var B18 = P.releves ? B17 / P.releves : NaN;
+    var B19 = P.releves * P.prixReleve;
+    var B20 = Math.max(0, -B14 / 5);
+    var B61 = (P.joursProd ? P.tonnage / P.joursProd : 0) * P.margeTonne * P.joursArret + P.pertes;
+    var B22 = B14 + B61;
+
+    set("o_cout", eur.format(cout));
+    set("o_sinistre", eur.format(B61));
+    set("r5", eur.format(D));
+    set("r6", eur.format(B6));
+    set("r7", eur.format(sum["Trésorerie"]));
+    set("r8", eur.format(sum["Productivité"]));
+    set("r9", eur.format(sum["Risque"]));
+    set("r10", eur.format(B10));
+    set("r11", eur.format(B11), B11);
+    set("r12", eur.format(B12), B12);
+    set("r13", eur.format(B13), B13);
+    set("r14", eur.format(B14), B14);
+    set("r15", isFinite(B15) ? pct.format(B15) : "–", B15);
+    set("r16", typeof B16 === "number" ? num.format(B16) : B16);
+    set("r17", eur.format(B17));
+    set("r18", isFinite(B18) ? eur.format(B18) : "–");
+    set("r19", eur.format(B19));
+    set("r20", eur.format(B20));
+    set("r21", eur.format(B61));
+    set("r22", eur.format(B22), B22);
+  }
+
+  // ---------- Écoute des saisies ----------
+  document.addEventListener("input", function (e) {
+    var t = e.target;
+    if (t.id === "i_abo") {
+      ABO[P.modele] = n(t.value);
+    } else if (t.dataset.p) {
+      P[t.dataset.p] = t.dataset.p === "modele" ? t.value : n(t.value);
+      if (t.dataset.p === "modele") { var a = document.getElementById("i_abo"); a.value = ABO[P.modele] || ""; }
+    } else if (t.dataset.r !== undefined) {
+      var p = POSTES[+t.dataset.r], f = t.dataset.f;
+      p[f] = f === "nature" ? t.value : (f === "pct" ? n(t.value) / 100 : n(t.value));
+    } else return;
+    calc();
+  });
+  document.addEventListener("change", function (e) { if (e.target.tagName === "SELECT") e.target.dispatchEvent(new Event("input", { bubbles:true })); });
+
+  calc();
+})();
+</script>
+</body>
+</html>
